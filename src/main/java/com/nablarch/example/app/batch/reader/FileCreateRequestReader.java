@@ -1,8 +1,12 @@
 package com.nablarch.example.app.batch.reader;
 
+import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.List;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
+import com.nablarch.example.app.entity.FileCreateRequest;
 import nablarch.common.dao.DeferredEntityList;
 import nablarch.common.dao.UniversalDao;
 import nablarch.core.db.connection.AppDbConnection;
@@ -17,19 +21,11 @@ import nablarch.core.util.annotation.Published;
 import nablarch.fw.DataReader;
 import nablarch.fw.ExecutionContext;
 
-import com.nablarch.example.app.entity.FileCreateRequest;
-
-/**
- * ファイル生成リクエストリーダクラス。
- * @author Nabu Rakutaro
- *
- */
-@Published
 public class FileCreateRequestReader implements DataReader<FileCreateRequest> {
-    
+
     /** ロガー */
     private static final Logger LOGGER = LoggerManager.get(FileCreateRequestReader.class);
-    
+
     /** 参照結果レコードのイテレータ */
     private final Iterator<FileCreateRequest> records;
 
@@ -39,6 +35,15 @@ public class FileCreateRequestReader implements DataReader<FileCreateRequest> {
     /** プロセスID(UUIDより生成する) */
     private static final String PROCESS_ID = UUID.randomUUID()
                                                  .toString();
+
+    /** yyyyMMdd.pdf形式のファイル名パターン */
+    private static final Pattern PDF_PATTERN = Pattern.compile("^\\d{8}\\.pdf$");
+
+    /** 除外したファイル名リスト */
+    private final List<String> excludedFiles = new ArrayList<>();
+
+    /** 除外したファイル件数 */
+    private int excludedFileCount = 0;
 
     /**
      * コンストラクタ。
@@ -52,13 +57,30 @@ public class FileCreateRequestReader implements DataReader<FileCreateRequest> {
                 UniversalDao.defer()
                             .findAllBySqlFile(FileCreateRequest.class, "GET_MISHORI_FILE_INFO",
                                     new Object[] {PROCESS_ID});
-        // Iteratorとして保持
-        records = instance.iterator();
+        // ファイル名形式でフィルタ
+        List<FileCreateRequest> filtered = new ArrayList<>();
+        for (FileCreateRequest req : instance) {
+            if (PDF_PATTERN.matcher(req.getFileName()).matches()) {
+                filtered.add(req);
+            } else {
+                excludedFiles.add(req.getFileName());
+                excludedFileCount++;
+            }
+        }
+        records = filtered.iterator();
         if (!records.hasNext()) {
             if (LOGGER.isDebugEnabled()) {
                 LOGGER.logDebug("登録対象ファイルなし。");
             }
         }
+    }
+
+    public List<String> getExcludedFiles() {
+        return excludedFiles;
+    }
+
+    public int getExcludedFileCount() {
+        return excludedFileCount;
     }
 
     /**
